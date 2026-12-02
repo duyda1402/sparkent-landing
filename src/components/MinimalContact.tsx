@@ -1,49 +1,24 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useLanguage, Lang } from '@/lib/LanguageContext';
-import { ContactSubmissionError, submitContactForm } from '@/lib/contactSubmission';
+import { requestErrorText, useRequestSubmission } from '@/lib/requestSubmission';
+import { RequestReceipt } from './RequestReceipt';
 
 interface MinimalContactProps {
   lang?: Lang;
 }
 
+const initialForm = { name: '', email: '', lookingFor: 'STUDIO', message: '' };
+
 export const MinimalContact: React.FC<MinimalContactProps> = () => {
   const { lang } = useLanguage();
-  const [formSubmitted, setFormSubmitted] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<'not_configured' | 'rejected' | 'unconfirmed' | null>(null);
-  const [form, setForm] = useState({
-    name: '',
-    email: '',
-    lookingFor: 'STUDIO',
-    message: '',
-  });
+  const [form, setForm] = useState(initialForm);
+  const { submit, reference, clearReceipt, isSubmitting, submitError } = useRequestSubmission('contact');
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
-    if (!form.name.trim() || !form.message.trim()) {
-      setSubmitError('rejected');
-      return;
-    }
-
-    setIsSubmitting(true);
-    setSubmitError(null);
-    try {
-      await submitContactForm(form);
-      setFormSubmitted(true);
-    } catch (error) {
-      setSubmitError(error instanceof ContactSubmissionError ? error.code : 'unconfirmed');
-    } finally {
-      setIsSubmitting(false);
-    }
+    void submit(form);
   };
-
-  const errorMessage = submitError === 'not_configured'
-    ? (lang === 'vi' ? 'Form liên hệ chưa được cấu hình. Vui lòng gửi email trực tiếp tới info@sparkent.vn.' : 'The contact form is not configured yet. Please email info@sparkent.vn directly.')
-    : submitError === 'rejected'
-      ? (lang === 'vi' ? 'Không gửi được thông tin. Vui lòng kiểm tra lại và thử lần nữa.' : 'We could not send your request. Please check the details and try again.')
-      : (lang === 'vi' ? 'Chưa xác nhận được việc lưu thông tin. Vui lòng kiểm tra trước khi gửi lại để tránh trùng lặp.' : 'We could not confirm that your request was saved. Please check before retrying to avoid duplicates.');
 
   return (
     <section
@@ -128,33 +103,15 @@ export const MinimalContact: React.FC<MinimalContactProps> = () => {
           {/* Right Column: Visual Minimal Editorial Form on white card */}
           <div className="lg:col-span-5 pt-4 lg:pt-0">
             <div className="bg-[#F6F6F4] border border-[#E5E5E5] p-8 md:p-12 rounded-sm shadow-[0_12px_40px_rgba(0,0,0,0.04)]">
-              <AnimatePresence mode="wait">
-                {formSubmitted ? (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    className="py-12 text-center space-y-4"
-                  >
-                    <div className="w-10 h-10 rounded-full border border-[#7C3AED] text-[#7C3AED] mx-auto flex items-center justify-center text-sm font-bold">
-                      ✓
-                    </div>
-                    <h3 className="text-xl font-bold uppercase tracking-[0.08em] text-[#0A0A0A]">
-                      {lang === 'vi' ? 'ĐÃ GỬI THÔNG TIN' : 'MESSAGE SENT'}
-                    </h3>
-                    <p className="text-xs text-[#666666] font-normal leading-relaxed max-w-xs mx-auto">
-                      {lang === 'vi'
-                        ? 'Đội ngũ của Spark sẽ phản hồi trong vòng 24 giờ.'
-                        : 'Our team will review your project within 24 hours.'}
-                    </p>
-                  </motion.div>
-                ) : (
-                  <form onSubmit={handleSubmit} className="space-y-7" aria-busy={isSubmitting}>
+              <form onSubmit={handleSubmit} aria-busy={isSubmitting}>
+                <fieldset className="space-y-7" disabled={isSubmitting || Boolean(reference)}>
                     <div>
-                      <label className="text-[10px] tracking-[0.24em] uppercase text-[#666666] block mb-2 font-mono font-bold">
+                      <label htmlFor="contact-name" className="text-[10px] tracking-[0.24em] uppercase text-[#666666] block mb-2 font-mono font-bold">
                         {lang === 'vi' ? 'HỌ VÀ TÊN' : 'YOUR NAME'}
                       </label>
                       <input
+                        id="contact-name"
+                        autoComplete="name"
                         type="text"
                         required
                         maxLength={200}
@@ -166,10 +123,12 @@ export const MinimalContact: React.FC<MinimalContactProps> = () => {
                     </div>
 
                     <div>
-                      <label className="text-[10px] tracking-[0.24em] uppercase text-[#666666] block mb-2 font-mono font-bold">
+                      <label htmlFor="contact-email" className="text-[10px] tracking-[0.24em] uppercase text-[#666666] block mb-2 font-mono font-bold">
                         EMAIL
                       </label>
                       <input
+                        id="contact-email"
+                        autoComplete="email"
                         type="email"
                         required
                         maxLength={254}
@@ -211,10 +170,11 @@ export const MinimalContact: React.FC<MinimalContactProps> = () => {
                     </div>
 
                     <div>
-                      <label className="text-[10px] tracking-[0.24em] uppercase text-[#666666] block mb-2 font-mono font-bold">
+                      <label htmlFor="contact-message" className="text-[10px] tracking-[0.24em] uppercase text-[#666666] block mb-2 font-mono font-bold">
                         {lang === 'vi' ? 'MÔ TẢ DỰ ÁN' : 'TELL US ABOUT IT'}
                       </label>
                       <textarea
+                        id="contact-message"
                         rows={3}
                         required
                         maxLength={5000}
@@ -231,7 +191,7 @@ export const MinimalContact: React.FC<MinimalContactProps> = () => {
 
                     {submitError && (
                       <p role="alert" className="text-sm text-red-700 leading-relaxed">
-                        {errorMessage}
+                        {requestErrorText(submitError, lang)}
                       </p>
                     )}
 
@@ -245,13 +205,22 @@ export const MinimalContact: React.FC<MinimalContactProps> = () => {
                         <span className="transition-transform duration-300 group-hover:translate-x-1.5">→</span>
                       </button>
                     </div>
-                  </form>
-                )}
-              </AnimatePresence>
+                </fieldset>
+              </form>
             </div>
           </div>
         </div>
       </div>
+      {reference && (
+        <RequestReceipt
+          kind="contact"
+          reference={reference}
+          onClose={() => {
+            setForm(initialForm);
+            clearReceipt();
+          }}
+        />
+      )}
     </section>
   );
 };
